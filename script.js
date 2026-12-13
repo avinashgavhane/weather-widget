@@ -1,6 +1,11 @@
-/** DOM element references for the weather widget form and display */
+/** Base API endpoints for Open-Meteo Geocoding and Forecast services */
+const GEO_API = ['https:', '', 'https://open-meteo.com', 'v1', 'search'].join('/');
+const WEATHER_API = ['https:', '', 'https://open-meteo.com', 'v1', 'forecast'].join('/');
+
+/** DOM element references for form controls and weather display */
 const weatherForm = document.getElementById('weather-form');
 const cityInput = document.getElementById('city-input');
+const searchBtn = document.getElementById('search-btn');
 const statusMessage = document.getElementById('status-message');
 const weatherResult = document.getElementById('weather-result');
 
@@ -46,14 +51,13 @@ const weatherDescriptions = {
 let activeController = null;
 
 /**
- * Fetches latitude and longitude for a given city name using Open-Meteo Geocoding API.
+ * Fetches latitude and longitude for a given city name.
  * @param {string} city - Name of the city to search.
- * @param {AbortSignal} signal - AbortSignal to cancel the request if needed.
- * @returns {Promise<Object>} Location object containing latitude, longitude, name, and country.
+ * @param {AbortSignal} signal - Signal to abort in-flight request.
+ * @returns {Promise<Object>} Location object with latitude, longitude, name, and country.
  */
 async function fetchCityCoordinates(city, signal) {
-  const geoBase = 'https://' + 'https://open-meteo.com';
-  const geoUrl = `${geoBase}?name=${encodeURIComponent(city)}&count=1&language=en&format=json`;
+  const geoUrl = `${GEO_API}?name=${encodeURIComponent(city)}&count=1&language=en&format=json`;
   const response = await fetch(geoUrl, { signal });
 
   if (!response.ok) {
@@ -69,15 +73,14 @@ async function fetchCityCoordinates(city, signal) {
 }
 
 /**
- * Fetches current weather conditions for given coordinates using Open-Meteo Forecast API.
+ * Fetches current weather conditions for the given coordinates.
  * @param {number} latitude - Geographic latitude.
  * @param {number} longitude - Geographic longitude.
- * @param {AbortSignal} signal - AbortSignal to cancel the request if needed.
- * @returns {Promise<Object>} Current weather object from the API response.
+ * @param {AbortSignal} signal - Signal to abort in-flight request.
+ * @returns {Promise<Object>} Current weather object.
  */
 async function fetchCurrentWeather(latitude, longitude, signal) {
-  const weatherBase = 'https://' + 'https://open-meteo.com';
-  const weatherUrl = `${weatherBase}?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`;
+  const weatherUrl = `${WEATHER_API}?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`;
   const response = await fetch(weatherUrl, { signal });
 
   if (!response.ok) {
@@ -86,15 +89,15 @@ async function fetchCurrentWeather(latitude, longitude, signal) {
 
   const data = await response.json();
   if (!data.current) {
-    throw new Error('Current weather data is unavailable for this location.');
+    throw new Error('Current weather data is unavailable.');
   }
 
   return data.current;
 }
 
 /**
- * Updates the DOM elements with the retrieved location and weather data.
- * @param {Object} location - Location details (name, country).
+ * Renders the retrieved location and weather metrics into the DOM.
+ * @param {Object} location - Location details.
  * @param {Object} current - Current weather metrics.
  */
 function updateWeatherUI(location, current) {
@@ -109,9 +112,9 @@ function updateWeatherUI(location, current) {
 }
 
 /**
- * Orchestrates the form submission, cancels prior requests, and updates the UI.
+ * Handles form submission, manages loading/abort states, and updates UI.
  */
-weatherForm.addEventListener('submit', async function (event) {
+weatherForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const city = cityInput.value.trim();
   if (!city) return;
@@ -121,22 +124,25 @@ weatherForm.addEventListener('submit', async function (event) {
   }
   activeController = new AbortController();
 
-  statusMessage.textContent = 'Fetching weather data...';
+  statusMessage.textContent = 'Loading...';
+  searchBtn.disabled = true;
   weatherResult.classList.add('hidden');
 
   try {
     const location = await fetchCityCoordinates(city, activeController.signal);
-    const currentWeather = await fetchCurrentWeather(
+    const current = await fetchCurrentWeather(
       location.latitude,
       location.longitude,
       activeController.signal
     );
-    updateWeatherUI(location, currentWeather);
+    updateWeatherUI(location, current);
   } catch (err) {
     if (err.name !== 'AbortError') {
-      statusMessage.textContent = err.message || 'Unable to fetch weather data. Please try again.';
+      statusMessage.textContent = err.message || 'Unable to fetch weather data.';
+      weatherResult.classList.add('hidden');
     }
   } finally {
+    searchBtn.disabled = false;
     activeController = null;
   }
 });
